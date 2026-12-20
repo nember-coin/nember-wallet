@@ -1994,6 +1994,18 @@ async function speedUpScreen(txid: string) {
 const HISTORY_PAGE = 20;
 let historyShown = HISTORY_PAGE;
 
+/**
+ * A small bar for a payment or mined reward that is not final yet; null once it is.
+ * Decor only (the words beside it say the same). The width goes through the CSSOM,
+ * as the page's CSP has no inline style attributes.
+ */
+function progressBar(done: number, of: number): HTMLElement | null {
+  if (done >= of) return null;
+  const fill = el('i');
+  fill.style.width = `${Math.max(0, Math.round((done / of) * 100))}%`;
+  return el('span', { class: 'bar', 'aria-hidden': 'true' }, fill);
+}
+
 function historyTab() {
   const w = wallet!;
   if (w.history.length === 0) {
@@ -2020,7 +2032,7 @@ function historyTab() {
         el('span', { class: 'ico' }, icon(kind)),
         el('div', { class: 'what' },
           el('p', { class: 't' }, { in: 'Received', out: 'Sent', mined: 'Mined' }[kind]),
-          el('p', { class: 's' }, sub,
+          el('p', { class: 's' }, sub, progressBar(h.height === 0 || conf === 0 ? 0 : conf, kind === 'mined' ? COINBASE_MATURITY : 6),
             speedUp(h.txid) && ' · ', speedUp(h.txid) && el('button', { class: 'link', onclick: () => speedUpScreen(h.txid) }, 'Speed up'))),
         el('span', { class: 'amt' }, `${h.delta > 0n ? '+' : ''}${formatAmount(h.delta)}`));
     }));
