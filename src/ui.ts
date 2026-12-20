@@ -2002,8 +2002,11 @@ function historyTab() {
   return el('ul', { class: 'txs' },
     ...w.history.map((h) => {
       const kind = mined.has(h.txid) ? 'mined' : h.delta < 0n ? 'out' : 'in';
-      const conf = h.height > 0 ? w.tip - h.height + 1 : 0;
+      // Count only blocks both servers agree on, as the balance does: a block
+      // only one server shows could be made up by that server.
+      const conf = h.height > 0 && h.height <= w.agreed ? w.agreed - h.height + 1 : 0;
       const sub = h.height === 0 ? 'Waiting for a block'
+        : conf === 0 ? 'In a block, waiting for both servers'
         : kind === 'mined' && conf < COINBASE_MATURITY ? `${conf} of ${COINBASE_MATURITY} blocks`
           : conf < 6 ? `${conf} of 6 confirmations` : `Block ${h.height}`;
       return el('li', { class: freshTx.has(h.txid) ? `${kind} fresh` : kind, 'data-txid': h.txid, title: h.txid },
