@@ -75,6 +75,8 @@ button:disabled { opacity: .5; cursor: wait; }
 .txs .t { font-weight: 500; } .txs .s { font-size: .8rem; color: var(--muted); }
 .txs .amt { font: 600 1rem ui-monospace, Consolas, monospace; white-space: nowrap; }
 .txs .out .amt { color: var(--soft); }
+.more { margin: .75rem 0 0; text-align: center; }
+.txs li[tabindex] { outline-offset: 2px; }
 .empty { padding: .5rem 0 .75rem; } .empty p { margin: .5rem 0 0; color: var(--muted); } .empty p.t { color: var(--text); font-weight: 500; font-size: 1.05rem; }
 .servers { display: flex; align-items: center; gap: .9rem; width: 100%; margin-top: 1.5rem; padding: 0 .25rem; background: none; box-shadow: none;
   color: var(--muted); font: 400 13px Inter, system-ui, sans-serif; text-align: left; }

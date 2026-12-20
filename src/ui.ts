@@ -372,6 +372,7 @@ function lockWallet(note = '') {
   secret = null;
   keys = null;
   wallet = null;
+  historyShown = HISTORY_PAGE;
   for (const c of clients) c.close();
   clients = [];
   clearTimeout(lockTimer);
@@ -1989,6 +1990,10 @@ async function speedUpScreen(txid: string) {
   }
 }
 
+/** History rows shown before "Show more": a busy miner's wallet has hundreds. */
+const HISTORY_PAGE = 20;
+let historyShown = HISTORY_PAGE;
+
 function historyTab() {
   const w = wallet!;
   if (w.history.length === 0) {
@@ -1999,8 +2004,10 @@ function historyTab() {
   }
   const mined = new Set(w.coins.filter((c) => c.coinbase).map((c) => c.txid));
   const speedUp = (txid: string) => !sendBlocked() && canSpeedUp(txid);
-  return el('ul', { class: 'txs' },
-    ...w.history.map((h) => {
+  const rows = w.history.slice(0, historyShown);
+  const more = w.history.length - rows.length;
+  const list = el('ul', { class: 'txs' },
+    ...rows.map((h) => {
       const kind = mined.has(h.txid) ? 'mined' : h.delta < 0n ? 'out' : 'in';
       // Count only blocks both servers agree on, as the balance does: a block
       // only one server shows could be made up by that server.
@@ -2017,6 +2024,16 @@ function historyTab() {
             speedUp(h.txid) && ' · ', speedUp(h.txid) && el('button', { class: 'link', onclick: () => speedUpScreen(h.txid) }, 'Speed up'))),
         el('span', { class: 'amt' }, `${h.delta > 0n ? '+' : ''}${formatAmount(h.delta)}`));
     }));
+  if (more <= 0) return list;
+  const btn = el('button', { class: 'secondary wide', onclick: () => {
+    historyShown += HISTORY_PAGE;
+    // Keep the place: the first new row gets the focus, so the reader goes on from there.
+    const first = rows.length;
+    mainScreen('history');
+    const li = document.querySelectorAll<HTMLElement>('.txs li')[first];
+    if (li) { li.tabIndex = -1; li.focus(); }
+  } }, `Show more (${more} older)`);
+  return el('div', {}, list, el('p', { class: 'more' }, btn));
 }
 
 /**
