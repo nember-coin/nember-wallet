@@ -44,10 +44,18 @@ async function authenticator(page: Page, prf: boolean): Promise<{ cdp: CDPSessio
 
 const btn = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
+/** "Before you start" comes once per browser before a wallet is made or restored. */
+async function understand(page: Page) {
+  if (!(await page.getByRole('heading', { name: 'Before you start' }).isVisible())) return;
+  await page.getByLabel('I understand. Keeping my words safe is up to me.').check();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+}
+
 /** Restore a fresh empty wallet, save it with PW and wait for the main screen. */
 async function newWallet(page: Page) {
   await page.goto(url);
   await btn(page, 'Restore from recovery words').click();
+  await understand(page);
   const words = generateMnemonic(wordlist).split(' ');
   for (const [i, w] of words.entries()) await page.locator(`#rw${i}`).fill(w);
   await btn(page, 'Restore the wallet').click();

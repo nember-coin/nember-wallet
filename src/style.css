@@ -13,7 +13,17 @@ h1, h2, h3 { font-family: "Space Grotesk", system-ui, sans-serif; font-weight: 5
 h1 { font-size: 1.15rem; margin: 0; white-space: nowrap; } h1 small { font-size: .7rem; opacity: .55; font-weight: 400; }
 @media (max-width: 30rem) { h1 small { display: none; } }
 header { display: flex; align-items: center; gap: .6rem; margin-bottom: 1rem; }
-header img { width: 32px; height: 32px; }
+header img { width: 40px; height: 40px; }
+header h1 { font-size: 1.25rem; }
+/* On a wider screen the coin and the name grow, and the version sits in a small pill. */
+@media (min-width: 48rem) {
+  header { gap: .85rem; margin-bottom: 1.25rem; }
+  header img { width: 48px; height: 48px; }
+  header h1 { font-size: 1.6rem; display: flex; align-items: center; gap: .75rem; }
+  h1 small { padding: .15rem .6rem; border-radius: 999px; border: 1px solid rgba(245, 165, 36, .35); background: rgba(245, 165, 36, .08);
+    font: 400 .8rem Inter, system-ui, sans-serif; color: var(--soft); opacity: 1; }
+  .tools button { font-size: 16px; }
+}
 .net { margin-left: auto; color: var(--amber); font-weight: 600; font-size: .85rem; }
 .tools { display: flex; align-items: center; gap: .25rem; } .net:empty + .tools { margin-left: auto; }
 .tools:empty { display: none; }
@@ -271,6 +281,8 @@ body.flow .risk { display: none; }
 .flow-title { margin: 0; font: 500 1.85rem/1.15 'Space Grotesk', Inter, sans-serif; }
 .lead { margin: .75rem 0 0; line-height: 1.5; color: var(--soft, #d9d4cc); }
 
+.check.understand { align-items: flex-start; gap: .75rem; margin: 1.25rem .25rem 0; min-height: 44px; font-size: .95rem; line-height: 1.45; cursor: pointer; }
+.check.understand input { flex: none; width: 22px; height: 22px; margin: .1rem 0 0; accent-color: var(--ember); }
 .tips { list-style: none; margin: 1.25rem 0 0; padding: .25rem 1rem; border-radius: 16px; background: var(--glass); border: 1px solid var(--glass-line); }
 .tips li { display: flex; gap: .85rem; align-items: flex-start; padding: .85rem 0; }
 .tips li + li { border-top: 1px solid var(--line); }

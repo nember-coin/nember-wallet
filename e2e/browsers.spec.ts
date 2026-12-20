@@ -13,6 +13,13 @@ const BACKUP_PW = 'browser-test-backup-password';
 
 const btn = (page: Page, name: string | RegExp) =>
   page.getByRole('button', typeof name === 'string' ? { name, exact: true } : { name });
+
+/** "Before you start" comes once per browser before a wallet is made or restored. */
+async function understand(page: Page) {
+  if (!(await page.getByRole('heading', { name: 'Before you start' }).isVisible())) return;
+  await page.getByLabel('I understand. Keeping my words safe is up to me.').check();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+}
 const ready = (page: Page) => expect(btn(page, 'Settings')).toBeVisible({ timeout: 90_000 });
 
 test.beforeEach(async ({ page }) => {
@@ -47,6 +54,12 @@ async function open(page: Page, pw: string) {
 test('create a wallet, check the paper, lock and open again', async ({ page }) => {
   await page.goto('/');
   await btn(page, 'Create a new wallet').click();
+  // Before you start: Continue does nothing until the box is ticked, then it is not asked again.
+  await expect(page.getByRole('heading', { name: 'Before you start' })).toBeVisible();
+  await expect(btn(page, 'Continue')).toBeDisabled(); // aria-disabled until the box is ticked
+  await understand(page);
+  await btn(page, 'Back').click();
+  await btn(page, 'Create a new wallet').click();
   await btn(page, 'I have paper and a pen').click();
   const words = await page.locator('ol.words .w').allInnerTexts();
   await btn(page, 'Next: words 7 to 12').click();
@@ -74,6 +87,7 @@ test('restore, show the words, change the password, backup file and back', async
   const words = generateMnemonic(wordlist).split(' ');
   await page.goto('/');
   await btn(page, 'Restore from recovery words').click();
+  await understand(page);
   for (const [i, w] of words.entries()) await page.locator(`#rw${i}`).fill(w);
   await btn(page, 'Restore the wallet').click();
   await save(page);
@@ -107,7 +121,8 @@ test('restore, show the words, change the password, backup file and back', async
   const file = await download.path();
   const text = await readFile(file, 'utf8');
   expect(JSON.parse(text).app).toBe('nember-wallet');
-  for (const w of words) expect(text).not.toMatch(new RegExp(`\\b${w}\\b`));
+  // Any two words in a row (a single word can be a JSON key, such as "kind").
+  for (let i = 0; i + 1 < words.length; i++) expect(text).not.toContain(`${words[i]} ${words[i + 1]}`);
   await btn(page, 'Back to the wallet').click();
 
   await lock(page);
@@ -121,6 +136,7 @@ test('restore, show the words, change the password, backup file and back', async
   await btn(page, /^Remove from this browser/).click();
   await btn(page, 'Remove').click();
   await btn(page, 'Restore from a backup file').click();
+  await understand(page);
   await page.locator('input[type=file]').setInputFiles(file);
   await page.locator('#pw').fill(BACKUP_PW);
   await btn(page, 'Open the backup').click();
@@ -138,6 +154,7 @@ test('a wallet opened only for now is not mixed with the saved one', async ({ pa
   const other = generateMnemonic(wordlist).split(' ');
   await page.goto('/');
   await btn(page, 'Restore from recovery words').click();
+  await understand(page);
   for (const [i, w] of saved.entries()) await page.locator(`#rw${i}`).fill(w);
   await btn(page, 'Restore the wallet').click();
   await save(page);
@@ -147,6 +164,7 @@ test('a wallet opened only for now is not mixed with the saved one', async ({ pa
 
   // Another wallet, not saved: this browser's saved wallet must not be offered for it.
   await btn(page, 'Restore from your 12 words').click();
+  await understand(page);
   for (const [i, w] of other.entries()) await page.locator(`#rw${i}`).fill(w);
   await btn(page, 'Restore the wallet').click();
   await btn(page, 'Don’t save: open only this time').click();
@@ -166,6 +184,7 @@ test('one server down: the wallet stays closed, or opens without sending', async
   await page.routeWebSocket(/electrum2\./, (ws) => ws.close());
   await page.goto('/');
   await btn(page, 'Restore from recovery words').click();
+  await understand(page);
   for (const [i, w] of generateMnemonic(wordlist).split(' ').entries()) await page.locator(`#rw${i}`).fill(w);
   await btn(page, 'Restore the wallet').click();
   await save(page);
@@ -196,6 +215,7 @@ test('a lying server: HTML in its answers stops the wallet and never reaches the
   });
   await page.goto('/');
   await btn(page, 'Restore from recovery words').click();
+  await understand(page);
   for (const [i, w] of generateMnemonic(wordlist).split(' ').entries()) await page.locator(`#rw${i}`).fill(w);
   await btn(page, 'Restore the wallet').click();
   await save(page);

@@ -42,6 +42,13 @@ test.use({
 
 const btn = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
+/** "Before you start" comes once per browser before a wallet is made or restored. */
+async function understand(page: Page) {
+  if (!(await page.getByRole('heading', { name: 'Before you start' }).isVisible())) return;
+  await page.getByLabel('I understand. Keeping my words safe is up to me.').check();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+}
+
 test('scan a payment link with the camera', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'only Chromium has a fake camera');
   const violations: string[] = [];
@@ -54,6 +61,7 @@ test('scan a payment link with the camera', async ({ page, browserName }) => {
   });
   await page.goto('/');
   await btn(page, 'Restore from recovery words').click();
+  await understand(page);
   for (const [i, w] of generateMnemonic(wordlist).split(' ').entries()) await page.locator(`#rw${i}`).fill(w);
   await btn(page, 'Restore the wallet').click();
   await page.locator('#pw1').fill('browser-test-password');
