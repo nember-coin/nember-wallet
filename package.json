@@ -1,0 +1,31 @@
+{
+  "name": "nember-wallet",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A small downloadable Nember (NEMB) wallet in one HTML file",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "build:web": "node scripts/build-web.mjs",
+    "serve:web": "node scripts/serve-web.mjs"
+  },
+  "dependencies": {
+    "@noble/curves": "2.5.0",
+    "@noble/hashes": "2.5.0",
+    "@scure/base": "2.5.1",
+    "@scure/bip32": "2.5.0",
+    "@scure/bip39": "2.5.0",
+    "@scure/btc-signer": "2.5.0",
+    "qr": "0.7.2"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "esbuild": "0.28.2",
+    "fast-check": "4.11.0",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

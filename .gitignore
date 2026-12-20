@@ -1,0 +1,10 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+dist-dev
+dist-web/
+dist-web-dev/
+dist-repro/
+.e2e-tmp/
+dist-gate/

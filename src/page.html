@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{{CSP}}">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{{HEAD}}<title>Nember Wallet {{VERSION}}</title>
+{{STYLE_TAG}}
+</head>
+<body>
+<header>
+  <img src="{{LOGO}}" alt="" width="40" height="40">
+  <h1>Nember Wallet <small>{{VERSION}}</small></h1>
+  <span id="net" class="net"></span>
+  <span id="tools" class="tools"></span>
+</header>
+<aside class="risk">
+  <p><strong>You alone hold your keys.</strong> If you lose your 12 recovery words, nobody can restore your coins. Nember Wallet never asks for your words, except to restore a wallet.</p>
+  <p><strong>Privacy:</strong> the wallet asks the Nember servers about your addresses, so they can see these addresses and your IP address.</p>
+</aside>
+<main id="app"><p>Loading…</p><noscript>This wallet needs JavaScript.</noscript></main>
+<template id="coin-art"><img src="{{COIN}}" alt="" width="128" height="128"></template>
+<footer class="foot">{{FOOTER}}</footer>
+{{SCRIPT_TAG}}
+</body>
+</html>
