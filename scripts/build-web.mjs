@@ -93,7 +93,7 @@ const fill = {
   HEAD: head,
   STYLE_TAG: `<link rel="stylesheet" href="/${cssName}" integrity="${sri(style)}">`,
   SCRIPT_TAG: `<script src="/${jsName}" integrity="${sri(script)}"></script>`,
-  FOOTER: 'Open source, MIT license. Compare this site with the SHA256 list of the release before use: nember.org/wallet',
+  FOOTER: 'Open source, MIT license. Compare this site with the SHA256 list of the release before use: github.com/nember-coin/nember-wallet/releases',
 };
 // Replace in one pass, so inserted text is never scanned for placeholders again.
 const html = tpl.replace(keys, (_, k) => fill[k]);
