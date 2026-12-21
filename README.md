@@ -10,9 +10,12 @@ downloaded as one HTML file that works offline from disk.
 > **Write your recovery words on paper and keep them offline.** Anyone who
 > has them can spend your coins. Nobody from Nember will ever ask for them.
 
-> **Not released yet.** There is no official web address for this wallet
-> yet. When it is released, the only official addresses will be listed on
-> [nember.org](https://nember.org), together with the SHA-256 of every file.
+- **Open it:** <https://wallet.nember.org>. This is the only official
+  address: bookmark it. On a phone, add it to the home screen.
+- **About it:** <https://nember.org/wallet>: how it keeps your keys safe,
+  the current version and the SHA-256 of every file.
+- **Downloads and checksums:**
+  [Releases](https://github.com/nember-coin/nember-wallet/releases/latest).
 
 ## What it does
 
