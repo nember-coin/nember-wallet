@@ -52,6 +52,8 @@ const SPEED_UP_AFTER = 10 * 60_000; // 10 blocks
 const CHECKED_KEY = `${STORE_KEY}:words-checked`;
 /** "Open with a passkey": the words, sealed with the passkey (the password copy stays). */
 const PASSKEY_KEY = `${STORE_KEY}:passkey`;
+/** "Before you start" was read and ticked in this browser (not secret, not tied to a wallet). */
+const UNDERSTOOD_KEY = `${STORE_KEY}:understood`;
 let reminderLater = false;
 /** The open wallet is the one saved in this browser (not one opened only for now). */
 let isSaved = false;
@@ -372,6 +374,7 @@ function lockWallet(note = '') {
   secret = null;
   keys = null;
   wallet = null;
+  historyShown = HISTORY_PAGE;
   for (const c of clients) c.close();
   clients = [];
   clearTimeout(lockTimer);
@@ -399,6 +402,8 @@ const ICONS = {
   shield: ['M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z'],
   eye: ['M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z', 'M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0'],
   pen: ['M4 20h4L19 9l-4-4L4 16z', 'M13.5 6.5l4 4'],
+  plug: ['M9 3h6v4a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2z', 'M12 9v3', 'M5 12h14v8H5z'],
+  desktop: ['M5 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z', 'M8 20h8', 'M12 16v4'],
   hide: ['M3 3l18 18', 'M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1', 'M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7c1.7 0 3.2-.4 4.5-1.1'],
   file: ['M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z', 'M14 3v5h5'],
 };
@@ -448,15 +453,15 @@ function startScreen(note = '') {
       el('button', { class: 'wide', onclick: openSaved }, 'Open'),
       passkeyRecord()?.mode === 'either' && el('button', { class: 'secondary wide', onclick: openWithPasskey }, 'Open with a passkey'),
       passkeyRecord()?.mode === 'both' && el('p', { class: 'note center' }, 'Opening asks for your passkey too.'),
-      el('p', { class: 'center' }, 'Forgot it? ', el('button', { class: 'plain', onclick: () => restoreScreen() }, 'Restore from your 12 words')),
+      el('p', { class: 'center' }, 'Forgot it? ', el('button', { class: 'plain', onclick: () => understandFirst(() => restoreScreen(), 'Restore') }, 'Restore from your 12 words')),
       el('p', { class: 'center links' },
-        el('button', { class: 'plain', onclick: beforeScreen }, 'New wallet'), el('span', { 'aria-hidden': 'true' }, '·'),
-        el('button', { class: 'plain', onclick: restoreFileScreen }, 'Backup file')),
+        el('button', { class: 'plain', onclick: () => understandFirst(beforeScreen, 'New wallet') }, 'New wallet'), el('span', { 'aria-hidden': 'true' }, '·'),
+        el('button', { class: 'plain', onclick: () => understandFirst(restoreFileScreen, 'Restore') }, 'Backup file')),
     )
     : el('div', { class: 'start-actions' },
-      el('button', { class: 'wide', onclick: beforeScreen }, 'Create a new wallet'),
-      el('button', { class: 'secondary wide', onclick: () => restoreScreen() }, 'Restore from recovery words'),
-      el('p', { class: 'center' }, el('button', { class: 'plain', onclick: restoreFileScreen }, 'Restore from a backup file')),
+      el('button', { class: 'wide', onclick: () => understandFirst(beforeScreen, 'New wallet') }, 'Create a new wallet'),
+      el('button', { class: 'secondary wide', onclick: () => understandFirst(() => restoreScreen(), 'Restore') }, 'Restore from recovery words'),
+      el('p', { class: 'center' }, el('button', { class: 'plain', onclick: () => understandFirst(restoreFileScreen, 'Restore') }, 'Restore from a backup file')),
     );
   showFlow(hero, note && el('p', { class: 'note center' }, note), actions, el('p', { id: 'err', class: 'error center', role: 'alert' }), factsBox());
   document.body.classList.add('start');
@@ -526,6 +531,42 @@ async function passwordVault(): Promise<{ vault: unknown; key?: CryptoKey; rec?:
 /** Save a password-locked wallet; when both are needed it is sealed again with the same passkey. */
 async function savePasswordVault(v: Vault, key?: CryptoKey, rec?: Sealed) {
   localStorage.setItem(STORE_KEY, JSON.stringify(key && rec ? await reseal(key, rec, JSON.stringify(v)) : v));
+}
+
+/**
+ * "Before you start": what a wallet in a browser means, ticked once per browser
+ * before a wallet is made or restored here. Then `next` runs.
+ */
+function understandFirst(next: () => void, where: string) {
+  let seen = false;
+  try { seen = localStorage.getItem(UNDERSTOOD_KEY) !== null; } catch { /* storage off: ask each time */ }
+  if (seen) { next(); return; }
+  const row = (ic: string[], strong: string, rest: string) =>
+    el('p', { class: 'fact' }, el('span', { class: 'fi' }, lineIcon(ic, 15)), el('span', {}, el('strong', {}, strong), rest));
+  const tick = el('input', { type: 'checkbox', id: 'understood' });
+  const go = el('button', { class: 'wide', 'aria-disabled': 'true', 'aria-describedby': 'understood-why', onclick: () => {
+    if (!tick.checked) { setNote('understood-why'); tick.focus(); return; }
+    try { localStorage.setItem(UNDERSTOOD_KEY, String(Date.now())); } catch { /* storage off: fine */ }
+    next();
+  } }, 'Continue');
+  tick.addEventListener('change', () => go.setAttribute('aria-disabled', String(!tick.checked)));
+  showFlow(
+    flowHead(() => startScreen(), where),
+    el('h2', { class: 'flow-title' }, 'Before you start'),
+    el('p', { class: 'lead' }, 'Five things to know about a wallet in a browser.'),
+    el('div', { class: 'facts' },
+      row(ICONS.key, 'Only you hold your keys.', ' Lose your recovery words and nobody can restore your coins, not even the Nember developers.'),
+      row(ICONS.shield, 'Nobody will ask for your words.', ' Anyone who does is trying to take your coins.'),
+      row(ICONS.plug, 'Browser extensions can read this page.', ' Use a browser or profile without extensions you do not trust.'),
+      row(ICONS.desktop, 'For larger amounts, use Nember Core.', ' It runs on your computer and does not load its code from a website each time.'),
+      row(ICONS.eye, 'The servers see your addresses', ' and your IP address, so they can answer the wallet.'),
+    ),
+    el('label', { class: 'check understand' }, tick, el('span', {}, 'I understand. Keeping my words safe is up to me.')),
+    go,
+    el('p', { class: 'why', id: 'understood-why' }, 'Tick the box above to go on.'),
+    el('p', { class: 'note center' }, 'Shown once in this browser · ',
+      el('a', { href: 'https://nember.org/legal', target: '_blank', rel: 'noopener noreferrer' }, 'Legal notice')),
+  );
 }
 
 function beforeScreen() {
@@ -1989,6 +2030,22 @@ async function speedUpScreen(txid: string) {
   }
 }
 
+/** History rows shown before "Show more": a busy miner's wallet has hundreds. */
+const HISTORY_PAGE = 20;
+let historyShown = HISTORY_PAGE;
+
+/**
+ * A small bar for a payment or mined reward that is not final yet; null once it is.
+ * Decor only (the words beside it say the same). The width goes through the CSSOM,
+ * as the page's CSP has no inline style attributes.
+ */
+function progressBar(done: number, of: number): HTMLElement | null {
+  if (done >= of) return null;
+  const fill = el('i');
+  fill.style.width = `${Math.max(0, Math.round((done / of) * 100))}%`;
+  return el('span', { class: 'bar', 'aria-hidden': 'true' }, fill);
+}
+
 function historyTab() {
   const w = wallet!;
   if (w.history.length === 0) {
@@ -1999,8 +2056,10 @@ function historyTab() {
   }
   const mined = new Set(w.coins.filter((c) => c.coinbase).map((c) => c.txid));
   const speedUp = (txid: string) => !sendBlocked() && canSpeedUp(txid);
-  return el('ul', { class: 'txs' },
-    ...w.history.map((h) => {
+  const rows = w.history.slice(0, historyShown);
+  const more = w.history.length - rows.length;
+  const list = el('ul', { class: 'txs' },
+    ...rows.map((h) => {
       const kind = mined.has(h.txid) ? 'mined' : h.delta < 0n ? 'out' : 'in';
       // Count only blocks both servers agree on, as the balance does: a block
       // only one server shows could be made up by that server.
@@ -2013,10 +2072,20 @@ function historyTab() {
         el('span', { class: 'ico' }, icon(kind)),
         el('div', { class: 'what' },
           el('p', { class: 't' }, { in: 'Received', out: 'Sent', mined: 'Mined' }[kind]),
-          el('p', { class: 's' }, sub,
+          el('p', { class: 's' }, sub, progressBar(h.height === 0 || conf === 0 ? 0 : conf, kind === 'mined' ? COINBASE_MATURITY : 6),
             speedUp(h.txid) && ' · ', speedUp(h.txid) && el('button', { class: 'link', onclick: () => speedUpScreen(h.txid) }, 'Speed up'))),
         el('span', { class: 'amt' }, `${h.delta > 0n ? '+' : ''}${formatAmount(h.delta)}`));
     }));
+  if (more <= 0) return list;
+  const btn = el('button', { class: 'secondary wide', onclick: () => {
+    historyShown += HISTORY_PAGE;
+    // Keep the place: the first new row gets the focus, so the reader goes on from there.
+    const first = rows.length;
+    mainScreen('history');
+    const li = document.querySelectorAll<HTMLElement>('.txs li')[first];
+    if (li) { li.tabIndex = -1; li.focus(); }
+  } }, `Show more (${more} older)`);
+  return el('div', {}, list, el('p', { class: 'more' }, btn));
 }
 
 /**
@@ -2092,7 +2161,7 @@ function forget() {
     el('p', { class: 'lead' }, 'The coins stay on the network. You can only reach them again with your 12 recovery words. ' +
       'Make sure you have them written down.'),
     passkeyRecord() && el('p', { class: 'note' }, 'The passkey "Nember Wallet" stays on your device; you can delete it in its settings.'),
-    el('button', { class: 'wide danger', onclick: () => { localStorage.removeItem(STORE_KEY); localStorage.removeItem(PASSKEY_KEY); localStorage.removeItem(BOOK_KEY); localStorage.removeItem(DEPTH_KEY); localStorage.removeItem(CHECKED_KEY); localStorage.removeItem(CHAIN_KEY); localStorage.removeItem(LOCK_KEY); book = emptyBook(); lockWallet('The wallet was removed from this browser.'); } }, 'Remove'),
+    el('button', { class: 'wide danger', onclick: () => { localStorage.removeItem(STORE_KEY); localStorage.removeItem(PASSKEY_KEY); localStorage.removeItem(BOOK_KEY); localStorage.removeItem(DEPTH_KEY); localStorage.removeItem(CHECKED_KEY); localStorage.removeItem(CHAIN_KEY); localStorage.removeItem(LOCK_KEY); localStorage.removeItem(UNDERSTOOD_KEY); book = emptyBook(); lockWallet('The wallet was removed from this browser.'); } }, 'Remove'),
     el('button', { class: 'wide secondary', onclick: settingsScreen }, 'Cancel'),
   );
 }

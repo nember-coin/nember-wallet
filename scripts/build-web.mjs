@@ -93,7 +93,7 @@ const fill = {
   HEAD: head,
   STYLE_TAG: `<link rel="stylesheet" href="/${cssName}" integrity="${sri(style)}">`,
   SCRIPT_TAG: `<script src="/${jsName}" integrity="${sri(script)}"></script>`,
-  FOOTER: 'Open source, MIT license. Compare this site with the SHA256 list of the release before use: nember.org/wallet',
+  FOOTER: 'Open source, MIT license. Compare this site with the SHA256 list of the release before use: github.com/nember-coin/nember-wallet/releases',
 };
 // Replace in one pass, so inserted text is never scanned for placeholders again.
 const html = tpl.replace(keys, (_, k) => fill[k]);
@@ -151,11 +151,24 @@ const files = {
   ...fontFiles,
 };
 for (const [name, data] of Object.entries(files)) writeFileSync(`${outDir}/${name}`, data);
+// RFC 9116 contact file. Expires is fixed (not the build time) so builds stay reproducible: renew it each year.
+mkdirSync(`${outDir}/.well-known`, { recursive: true });
+writeFileSync(`${outDir}/.well-known/security.txt`, [
+  'Contact: https://github.com/nember-coin/nember-wallet/security/advisories/new',
+  'Expires: 2027-12-21T00:00:00.000Z',
+  'Policy: https://github.com/nember-coin/nember-wallet/blob/main/SECURITY.md',
+  'Preferred-Languages: en',
+  'Canonical: https://wallet.nember.org/.well-known/security.txt',
+  '',
+].join('\n'));
 for (const f of readdirSync('assets/web')) copyFileSync(`assets/web/${f}`, `${outDir}/${f}`);
 // Line endings as in git (LF), whatever the checkout made of them, so every machine builds the same bytes.
 for (const f of FONT_LICENSES) writeFileSync(`${outDir}/${f}`, readFileSync(`assets/fonts/${f}`, 'utf8').replace(/\r\n?/g, '\n'));
 
-const names = readdirSync(outDir).filter((f) => f !== 'SHA256SUMS').sort();
+const names = readdirSync(outDir, { recursive: true })
+  .map((f) => f.replace(/\\/g, '/'))
+  .filter((f) => f !== 'SHA256SUMS' && f !== '.well-known')
+  .sort();
 const sums = names.map((f) => `${sha('sha256', readFileSync(`${outDir}/${f}`), 'hex')}  ${f}`).join('\n') + '\n';
 writeFileSync(`${outDir}/SHA256SUMS`, sums);
 process.stdout.write(sums);

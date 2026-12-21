@@ -4,6 +4,13 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
+/** "Before you start" comes once per browser before a wallet is made or restored. */
+async function understand(page: Page) {
+  if (!(await page.getByRole('heading', { name: 'Before you start' }).isVisible())) return;
+  await page.getByLabel('I understand. Keeping my words safe is up to me.').check();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+}
+
 const CLI = process.env.NEMBER_TN_CLI?.split(' ');
 const MINE = process.env.NEMBER_TN_MINE?.split(' ');
 test.skip(!CLI || !MINE || !process.env.NEMBER_TN_WS, 'private test network not configured (see e2e/README.md)');
@@ -39,6 +46,7 @@ test('create, receive, send, lock, reopen, restore', async ({ page, browser }) =
   await page.goto(PAGE);
   await expect(page.locator('#net')).toContainText('TESTNET');
   await page.getByRole('button', { name: 'Create a new wallet' }).click();
+  await understand(page);
   await page.getByRole('button', { name: 'I have paper and a pen' }).click();
   const words = await page.locator('ol.words .w').allInnerTexts();
   await page.getByRole('button', { name: 'Next: words 7 to 12' }).click();
@@ -124,6 +132,7 @@ test('create, receive, send, lock, reopen, restore', async ({ page, browser }) =
   const other = await (await browser.newContext()).newPage();
   await other.goto(PAGE);
   await other.getByRole('button', { name: 'Restore from recovery words' }).click();
+  await understand(other);
   await other.locator('#rw0').fill(words.join(' ')); // pasting all words into the first box fills the rest
   await expect(other.locator('#rw11')).toHaveValue(words[11]!);
   await other.getByRole('button', { name: 'Restore the wallet' }).click();
