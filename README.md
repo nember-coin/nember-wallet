@@ -4,8 +4,8 @@ A small wallet for **Nember (NEMB)**, the GPU-mineable proof-of-work coin
 built for the graphics cards people almost threw away.
 *Old cards. Warm homes. Nothing wasted.*
 
-It runs in the browser, keeps your keys on your own device, and can also be
-downloaded as one HTML file that works offline from disk.
+It runs in the browser and keeps your keys on your own device. You can also
+build it yourself as one HTML file that opens from disk (see below).
 
 > **Write your recovery words on paper and keep them offline.** Anyone who
 > has them can spend your coins. Nobody from Nember will ever ask for them.
@@ -13,9 +13,11 @@ downloaded as one HTML file that works offline from disk.
 - **Open it:** <https://wallet.nember.org>. This is the only official
   address: bookmark it. On a phone, add it to the home screen.
 - **About it:** <https://nember.org/wallet>: how it keeps your keys safe,
-  the current version and the SHA-256 of every file.
-- **Downloads and checksums:**
-  [Releases](https://github.com/nember-coin/nember-wallet/releases/latest).
+  the current version and the SHA-256 of its file list.
+- **Checksums:** the
+  [release](https://github.com/nember-coin/nember-wallet/releases/latest)
+  lists the SHA-256 of every file the site serves. There is no ready-made
+  file to download.
 
 ## What it does
 
@@ -82,7 +84,8 @@ Dependencies are pinned to exact versions, install scripts are turned off
 files on every machine. `scripts/repro-docker.sh` builds the committed code
 in a clean Linux container with a pinned Node image, runs the tests, and
 compares every SHA-256 with your own build (or with the `SHA256SUMS` of a
-release). Compare the result with the sums published on nember.org.
+release). For the web version, compare the SHA-256 of `dist-web/SHA256SUMS`
+with the one on <https://nember.org/wallet>.
 
 Browser tests (Chromium, Firefox, WebKit and a phone profile) use
 Playwright: `npx playwright install` once, then `npx playwright test`.
