@@ -7,7 +7,9 @@ please report it **privately**, not in a public issue, so it can be fixed
 before it is used:
 
 - on GitHub, open this repository's **Security** tab and choose
-  **Report a vulnerability** (private vulnerability reporting).
+  **Report a vulnerability** (private vulnerability reporting);
+- without a GitHub account, write to `contact@nember.org`. Please say only
+  what the problem is about and leave the details for the reply.
 
 Please include what you found, how to reproduce it, and which version and
 browser you used. A maintainer will answer as soon as they can. Once a fix is
