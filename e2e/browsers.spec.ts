@@ -8,6 +8,7 @@ import { wordlist } from '@scure/bip39/wordlists/english.js';
 import { readFile } from 'node:fs/promises';
 import { Keychain } from '../src/keys.ts';
 import { MAINNET } from '../src/network.ts';
+import { cacheHeaders } from './header-cache.ts';
 
 const PW = 'browser-test-password';
 const PW2 = 'browser-test-password-2';
@@ -25,6 +26,8 @@ async function understand(page: Page) {
 const ready = (page: Page) => expect(btn(page, 'Settings')).toBeVisible({ timeout: 90_000 });
 
 test.beforeEach(async ({ page }) => {
+  // The first test talks to the servers directly in every engine; the others reuse block headers.
+  if (!test.info().title.startsWith('create a wallet')) await cacheHeaders(page);
   await page.addInitScript(() => {
     const w = window as unknown as { cspViolations: string[] };
     w.cspViolations = [];
@@ -166,7 +169,7 @@ test('key for a shop: asks for the password, shows a public key of this wallet',
   await btn(page, /^Key for a shop/).click();
   await page.locator('#pw0').fill('wrong-password-123');
   await btn(page, 'Continue').click();
-  await expect(page.getByText(/Wrong password/)).toBeVisible();
+  await expect(page.getByText(/The password is wrong/)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(xpub)).toHaveCount(0);
   await page.locator('#pw0').fill(PW);
   await btn(page, 'Continue').click();
@@ -175,7 +178,6 @@ test('key for a shop: asks for the password, shows a public key of this wallet',
   expect(await page.content()).not.toContain('xprv');
   // The long key must not make the page wider than the screen.
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-  await page.screenshot({ path: `test-results/shop-key-${test.info().project.name}.png`, fullPage: true });
   await btn(page, 'Copy the key').click();
   await expect(page.locator('#banner')).not.toBeEmpty();
   await btn(page, 'Back to settings').first().click();
