@@ -374,6 +374,7 @@ function lockWallet(note = '') {
   draft = { to: '', amt: '', all: false };
   lastUpdate = 0;
   clearTimeout(notifyTimer);
+  notifyTimer = undefined; // or soonRefresh() would wait for it for ever
   secret = null;
   keys = null;
   wallet = null;
@@ -1013,6 +1014,19 @@ async function connect() {
   await refresh(true);
 }
 
+let deeper = false;
+/** A busy server also ends the connection, and then only a new one can search. */
+async function searchDeeper() {
+  if (deeper) return;
+  deeper = true;
+  try {
+    if (lost.size > 0) await connect();
+    if (wallet && clients.length > 0 && lost.size === 0) await refresh(true, true);
+  } finally {
+    deeper = false;
+  }
+}
+
 /** Notifications come in bursts (a block, then each address): scan once, at most every few seconds. */
 function soonRefresh() {
   if (notifyTimer) return;
@@ -1367,8 +1381,8 @@ function deeperScreen() {
     el('div', { id: 'banner', class: 'banner', role: 'status' }),
     el('p', { class: 'lead' }, 'The wallet stops looking after 20 unused addresses in a row, like most wallets. ' +
       'Nember Core keeps 1000 addresses ready, so a Core wallet can have payments further on.'),
-    el('p', { class: 'note' }, 'The deeper search checks 1000 more addresses: it can take up to a minute and asks the servers about all of them.'),
-    el('button', { class: 'wide', onclick: () => refresh(true, true) }, 'Search deeper'),
+    el('p', { class: 'note' }, 'The deeper search checks about 2000 more addresses (1000 for receiving, 1000 for change): it can take a minute or more and asks the servers about all of them.'),
+    el('button', { class: 'wide', onclick: searchDeeper }, 'Search deeper'),
   );
 }
 
@@ -2000,8 +2014,8 @@ function deeperBox() {
     el('summary', {}, 'Missing a payment?'),
     el('p', { class: 'note' }, 'The wallet stops looking after 20 unused addresses in a row, like most wallets. ' +
       'Nember Core keeps 1000 addresses ready, so a Core wallet can have payments further on. ' +
-      'The deeper search checks 1000 more addresses: it can take up to a minute and asks the server about all of them.'),
-    el('div', { class: 'row' }, el('button', { class: 'secondary', onclick: () => refresh(true, true) }, 'Search deeper')),
+      'The deeper search checks about 2000 more addresses (1000 for receiving, 1000 for change): it can take a minute or more and asks the server about all of them.'),
+    el('div', { class: 'row' }, el('button', { class: 'secondary', onclick: searchDeeper }, 'Search deeper')),
   );
 }
 

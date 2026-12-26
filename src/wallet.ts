@@ -184,6 +184,9 @@ export async function checkServers(
   return { view, agreed, warnings, compared, disagree };
 }
 
+/** So many blocks may be found during one scan. */
+const MOVED_TIP = 10;
+
 /** Find every used address (gap limit), check every transaction, and add up the coins. */
 export async function scanWallet(
   net: NemberNetwork,
@@ -236,7 +239,10 @@ export async function scanWallet(
   // 2. Fetch every transaction; check its id, and its block by merkle proof.
   const txs = new Map<string, { tx: Transaction; height: number }>();
   await Promise.all(
-    [...histories].map(async ([txid, height]) => {
+    [...histories].map(async ([txid, named]) => {
+      // A block found while the addresses were being checked: until the next scan
+      // has its header, the payment waits like one that is not in a block.
+      const height = named > view.tip && named <= view.tip + MOVED_TIP ? 0 : named;
       let known = opts.seen?.get(txid);
       if (!known) {
         const raw = hexToBytes(asHex(await server.request('blockchain.transaction.get', [txid])));

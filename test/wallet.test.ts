@@ -511,8 +511,14 @@ describe('a lying server', () => {
     s.set('blockchain.transaction.get_merkle', [fake.id, real.height], s.get('blockchain.transaction.get_merkle', [real.tx_hash, real.height]));
     await expect(scanWallet(MAINNET, [s], keys)).rejects.toThrow(ChainError);
     // ...and a proof for a block above the chain the server itself showed is refused too.
-    s.set('blockchain.scripthash.get_history', [minerHash], [{ tx_hash: fake.id, height: expected.tip + 1 }]);
+    s.set('blockchain.scripthash.get_history', [minerHash], [{ tx_hash: fake.id, height: expected.tip + 11 }]);
     await expect(scanWallet(MAINNET, [s], keys)).rejects.toThrow(/above the tip/);
+    // Just above it a block may have been found during the scan: the payment only waits.
+    s.set('blockchain.scripthash.get_history', [minerHash], [{ tx_hash: fake.id, height: expected.tip + 1 }]);
+    const w = await scanWallet(MAINNET, [s], keys);
+    expect(w.confirmed).toBe(0n);
+    expect(w.pending).toBeGreaterThan(0n);
+    expect(w.history.find((h) => h.txid === fake.id)?.height).toBe(0);
   });
 
   it('balance: hiding a block, or a whole payment, can only make the balance smaller', async () => {

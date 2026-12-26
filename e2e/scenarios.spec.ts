@@ -97,6 +97,39 @@ test('a shop payment to an address further on shows up with the next block', asy
   expect(before).toBe(1);
 });
 
+test('deeper search after the server ended the connection: the next try connects again', async ({ page }) => {
+  servers.pay(kc.address(0, 0));
+  servers.pay(kc.address(0, 40));
+  await restore(page, words);
+  await ready(page);
+  await btn(page, 'Settings').click();
+  await btn(page, /^Search deeper/).click();
+  servers.fault = (m) => (m === 'blockchain.scripthash.get_history' ? 'limit' : undefined);
+  await btn(page, 'Search deeper').click();
+  await expect(page.locator('#banner')).toHaveText(/did not finish/);
+  servers.fault = () => undefined;
+  await btn(page, 'Search deeper').click();
+  await expect(page.locator('#banner')).toHaveText(/Found payments on addresses further on/, { timeout: 60_000 });
+  await expect(page.locator('.txs li')).toHaveCount(2);
+});
+
+test('locked while an update was waiting: after opening again new payments still show up', async ({ page }) => {
+  for (let i = 0; i < 20; i++) servers.pay(kc.address(0, i)); // 20 addresses: the update waits 10 seconds
+  await restore(page, words);
+  await ready(page);
+  servers.newBlock();
+  await page.waitForTimeout(500);
+  await btn(page, 'Lock').click();
+  await page.locator('input[type=password]').first().fill(PW);
+  await page.keyboard.press('Enter');
+  await ready(page);
+  await expect(page.locator('#balance .pending .v')).toHaveText(/^\+20(\.0+)?$/);
+  servers.pay(kc.address(0, 20));
+  servers.tip--;
+  servers.newBlock();
+  await expect(page.locator('#balance .pending .v')).toHaveText(/^\+21(\.0+)?$/, { timeout: 40_000 });
+});
+
 test('key for a shop: password, warnings, narrow screen, copy, focus', async ({ page }) => {
   await restore(page, words);
   await ready(page);
