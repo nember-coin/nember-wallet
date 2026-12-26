@@ -216,7 +216,8 @@ test('the words and a backup file ask for the password or passkey first', async 
   await expect(page.locator('#pw1')).toBeVisible();
 
   // The key for a shop asks in the same way.
-  await page.getByRole('button', { name: 'Back to settings' }).first().click();
+  await btn(page, 'Cancel').click();
+  await btn(page, 'Settings').click();
   await page.getByRole('button', { name: /^Key for a shop/ }).click();
   await expect(page.locator('code.address')).toHaveCount(0);
   await btn(page, 'Use the passkey instead').click();
