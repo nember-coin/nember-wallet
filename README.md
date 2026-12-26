@@ -32,6 +32,9 @@ build it yourself as one HTML file that opens from disk (see below).
 - Address book with a warning before the first payment to a new address
   and a check for look-alike addresses.
 - Sign a message to prove that an address is yours.
+- Key for a shop: an extended public key (`xpub`) that lets a checkout such as
+  Bitcart make a new address for every order. It cannot spend, but it shows
+  all payments of the wallet, so use a separate wallet for a shop.
 - Encrypted backup file (words and address book).
 
 ## The server is not trusted

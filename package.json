@@ -1,6 +1,6 @@
 {
   "name": "nember-wallet",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "A small downloadable Nember (NEMB) wallet in one HTML file",
   "license": "MIT",

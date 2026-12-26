@@ -66,7 +66,7 @@ const fill = {
   CSP: csp, VERSION: version, LOGO: logo, COIN: coin, HEAD: '',
   STYLE_TAG: `<style>${style}</style>`,
   SCRIPT_TAG: `<script>${script}</script>`,
-  FOOTER: 'Open source, MIT license. Check the SHA256 of this file against the release page before use.',
+  FOOTER: 'Open source, MIT license. Build this file yourself from the source: github.com/nember-coin/nember-wallet',
 };
 // Replace in one pass, so inserted code is never scanned for placeholders again.
 const html = tpl.replace(/\{\{(CSP|VERSION|LOGO|COIN|HEAD|STYLE_TAG|SCRIPT_TAG|FOOTER)\}\}/g, (_, k) => fill[k]);

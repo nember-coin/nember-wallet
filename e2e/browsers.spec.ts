@@ -6,6 +6,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { generateMnemonic } from '@scure/bip39';
 import { wordlist } from '@scure/bip39/wordlists/english.js';
 import { readFile } from 'node:fs/promises';
+import { Keychain } from '../src/keys.ts';
+import { MAINNET } from '../src/network.ts';
 
 const PW = 'browser-test-password';
 const PW2 = 'browser-test-password-2';
@@ -147,6 +149,38 @@ test('restore, show the words, change the password, backup file and back', async
   await page.locator('#pw0').fill(PW);
   await btn(page, 'Continue').click();
   await expect(page.locator('ol.words li')).toHaveText(words);
+});
+
+test('key for a shop: asks for the password, shows a public key of this wallet', async ({ page }) => {
+  const words = generateMnemonic(wordlist);
+  const xpub = new Keychain(MAINNET, words).accountXpub();
+  await page.goto('/');
+  await btn(page, 'Restore from recovery words').click();
+  await understand(page);
+  for (const [i, w] of words.split(' ').entries()) await page.locator(`#rw${i}`).fill(w);
+  await btn(page, 'Restore the wallet').click();
+  await save(page);
+  await ready(page);
+
+  await btn(page, 'Settings').click();
+  await btn(page, /^Key for a shop/).click();
+  await page.locator('#pw0').fill('wrong-password-123');
+  await btn(page, 'Continue').click();
+  await expect(page.getByText(/Wrong password/)).toBeVisible();
+  await expect(page.getByText(xpub)).toHaveCount(0);
+  await page.locator('#pw0').fill(PW);
+  await btn(page, 'Continue').click();
+  await expect(page.locator('code.address')).toHaveText(xpub);
+  expect(xpub).toMatch(/^xpub/);
+  expect(await page.content()).not.toContain('xprv');
+  // The long key must not make the page wider than the screen.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: `test-results/shop-key-${test.info().project.name}.png`, fullPage: true });
+  await btn(page, 'Copy the key').click();
+  await expect(page.locator('#banner')).not.toBeEmpty();
+  await btn(page, 'Back to settings').first().click();
+  await expect(btn(page, /^Key for a shop/)).toBeVisible();
+  await expect(page.getByText(xpub)).toHaveCount(0);
 });
 
 test('a wallet opened only for now is not mixed with the saved one', async ({ page }) => {
