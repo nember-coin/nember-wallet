@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { HDKey } from '@scure/bip32';
 import { mnemonicToSeedSync } from '@scure/bip39';
+import { p2pkh } from '@scure/btc-signer';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { Keychain, addressScript, isAddress, newWords, normaliseWords, wordsAreValid } from '../src/keys.ts';
 import { MAINNET, TESTNET } from '../src/network.ts';
@@ -98,5 +100,19 @@ describe('addresses', () => {
     expect(s).toHaveLength(25);
     expect(bytesToHex(s.slice(0, 3))).toBe('76a914');
     expect(bytesToHex(s.slice(23))).toBe('88ac');
+  });
+});
+
+describe('key for a shop', () => {
+  it('is public only and gives the same receive addresses as the wallet', () => {
+    for (const net of [MAINNET, TESTNET]) {
+      const keys = new Keychain(net, newWords());
+      const shop = HDKey.fromExtendedKey(keys.accountXpub(), net.bip32);
+      expect(shop.privateKey).toBeNull();
+      for (const i of [0, 1, 25]) {
+        const pub = shop.deriveChild(0).deriveChild(i).publicKey!;
+        expect(p2pkh(pub, net.btc).address).toBe(keys.address(0, i));
+      }
+    }
   });
 });

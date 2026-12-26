@@ -1283,7 +1283,8 @@ function settingsScreen() {
       setRow('Show recovery words', 'Make sure nobody can see your screen', () => confirmOwner('Show recovery words', showWords)),
       setRow('Check my paper', saved ? checkedLine() : 'Type 3 of your words', () => checkWordsScreen(settingsScreen)),
       setRow('Download a backup file', '', () => confirmOwner('Download a backup file', backupScreen)),
-      setRow('Sign a message', 'Prove that an address is yours', signScreen)),
+      setRow('Sign a message', 'Prove that an address is yours', signScreen),
+      setRow('Key for a shop', 'Lets a checkout make addresses for this wallet', () => confirmOwner('Key for a shop', shopKeyScreen))),
     ...setGroup('s-net', 'Network',
       el('li', { class: 'srow info' }, el('span', {}, NET.servers.length > 1 ? 'Servers' : 'Server', hosts),
         el('span', { class: state.agree ? 'right' : 'right bad' }, state.state)),
@@ -1321,6 +1322,21 @@ function lockChoice() {
   return el('div', { class: 'lock-box' },
     el('div', { class: 'lock-row' }, el('span', { id: 's-lock-l' }, 'Lock by itself after'), seg),
     el('p', { class: 'note' }, 'Minutes without use.'));
+}
+
+/** The account xpub, for a checkout such as Bitcart. It can watch the wallet but never spend. */
+function shopKeyScreen() {
+  if (!keys) return;
+  const xpub = keys.accountXpub();
+  show(
+    screenHead('Key for a shop', settingsScreen, 'Back to settings'),
+    el('p', { class: 'lead' }, 'A checkout such as Bitcart uses this key to make a new address for every order. The coins arrive in this wallet.'),
+    el('div', { id: 'banner', class: 'banner', role: 'status' }),
+    el('code', { class: 'address' }, xpub),
+    el('button', { class: 'wide', onclick: () => copyText(xpub, 'Key copied.') }, 'Copy the key'),
+    el('p', { class: 'note' }, 'It cannot spend, but whoever has it can see all payments of this wallet. Use a separate wallet for the shop.'),
+    el('p', { class: 'note' }, 'Shop payments show up here with the next block. If more than 20 orders in a row stay unpaid, use Search deeper in Settings to find later payments.'),
+  );
 }
 
 /** The deeper search asks about many more addresses, so it says so first. */
