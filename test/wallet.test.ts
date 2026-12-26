@@ -12,8 +12,8 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import { hexToBytes } from '@noble/hashes/utils.js';
 import { buildPayment } from '../src/tx.ts';
 import { Keychain } from '../src/keys.ts';
-import { MAINNET, type NemberNetwork } from '../src/network.ts';
-import { DEEP_GAP, broadcast, feeRate, scanWallet, scriptHash, spendable } from '../src/wallet.ts';
+import { MAINNET as LIVE, type NemberNetwork } from '../src/network.ts';
+import { DEEP_GAP, type SeenTxs, broadcast, feeRate, scanWallet, scriptHash, spendable } from '../src/wallet.ts';
 import { addressScript } from '../src/keys.ts';
 import { Transaction } from '@scure/btc-signer';
 
@@ -28,6 +28,22 @@ const expected = fx.expected as unknown as {
   tip: number; addresses: [string, string]; confirmed: string; immature: string; tx_count: number; utxo_count: number;
 };
 const [MINER, OTHER] = expected.addresses;
+// The recorded answers start at block 9600, the checkpoint of wallet 0.1.0.
+const MAINNET: NemberNetwork = {
+  ...LIVE,
+  checkpoint: {
+    height: 9600,
+    hash: '0000000004e60b22650f814b2b92be59b2561ab0f746a8523559557ebbb41332',
+    frontier: [
+      { size: 8192, root: 'ead52d00a9a27ea2a02428f3f979d4bf343f30f382a5f6f1829f88d65c3ba21c' },
+      { size: 1024, root: '7af1939b9eaa9875bfb7ef831ae97cbe6148e1fdfe79c334c4bbee147c6e1d96' },
+      { size: 256, root: '4ea33ca2f56e78631b3f0921bcaefae27442fcf30c59ca47174c68103f253eeb' },
+      { size: 128, root: '33e11ddc62ed93f794246e9de448eb10b63536a223eec24b08a30f87db01c248' },
+      { size: 1, root: '0000000004e60b22650f814b2b92be59b2561ab0f746a8523559557ebbb41332' },
+    ],
+  },
+};
+
 /** ElectrumX's blockchain.block.header [9600, 9600] root, equal to the one scripts/checkpoint-gen.py computes from the node. */
 const CP_ROOT = '90ba6afc50cf7e4353799cc1d7146cebab3aee04c890f2849e4de3c64a5c4c10';
 
@@ -142,6 +158,49 @@ describe('scanWallet against recorded mainnet data', () => {
     expect(s.history.map((h) => h.height)).toEqual([...s.history.map((h) => h.height)].sort((a, b) => b - a));
   });
 
+  it('does not fetch or prove a checked transaction again, and gives the same result', async () => {
+    const seen: SeenTxs = new Map();
+    const count = (r: Replay, m: string) => r.calls.filter((c) => c === m).length;
+    const one = new Replay();
+    const a = await scanWallet(MAINNET, [one, new Replay()], keys, [], undefined, 2, { seen });
+    expect(count(one, 'blockchain.transaction.get')).toBe(expected.tx_count);
+    const two = new Replay();
+    const b = await scanWallet(MAINNET, [two, new Replay()], keys, [], undefined, 2, { seen });
+    expect(count(two, 'blockchain.transaction.get')).toBe(0);
+    expect(count(two, 'blockchain.transaction.get_merkle')).toBe(0);
+    expect([b.confirmed, b.immature, b.pending]).toEqual([a.confirmed, a.immature, a.pending]);
+    expect(b.history).toEqual(a.history);
+  });
+
+  it('proves a checked transaction again when its block changed', async () => {
+    const seen: SeenTxs = new Map();
+    await scanWallet(MAINNET, [new Replay()], keys, [], undefined, 1, { seen });
+    // The server now names another height for a transaction it had proved before.
+    const s = new Replay();
+    const e = histories(s).find((x) => x.height > 9601)!;
+    const proof = s.get('blockchain.transaction.get_merkle', [e.tx_hash, e.height]);
+    s.set('blockchain.transaction.get_merkle', [e.tx_hash, e.height - 1], { ...proof, block_height: e.height - 1 });
+    e.height -= 1;
+    await expect(scanWallet(MAINNET, [s], keys, [], undefined, 1, { seen })).rejects.toThrow(/not in the block/);
+    // Another block at the same height (a reorganisation), or an anchor that is not in this chain: proved again too.
+    for (const spoil of [
+      (p: any) => { p.blockHash = 'ab'.repeat(32); p.anchor = null; },
+      (p: any) => { if (p.anchor) p.anchor.hash = 'cd'.repeat(32); p.blockHash = 'ab'.repeat(32); },
+    ]) {
+      for (const x of seen.values()) if (x.proof) spoil(x.proof);
+      const r = new Replay();
+      const again = await scanWallet(MAINNET, [r], keys, [], undefined, 1, { seen });
+      expect(r.calls.filter((c) => c === 'blockchain.transaction.get_merkle').length).toBe(expected.tx_count);
+      expect(again.confirmed.toString()).toBe(expected.confirmed);
+    }
+  });
+
+  it('the checkpoint in the release is well formed and has the root both servers gave', () => {
+    expect(isCheckpoint(LIVE.checkpoint)).toBe(true);
+    expect(LIVE.checkpoint.height).toBe(35000);
+    expect(frontierRoot(LIVE.checkpoint.frontier)).toBe('f4022cf28058f5d09cdcc2a32f2e6fe7c0c10b81f467e29633d0a23050cd14e2');
+  });
+
   it('offers only mature, confirmed coins for spending, with the previous transaction', async () => {
     const server = new Replay();
     const s = await scanWallet(MAINNET, [server], keys);
@@ -209,6 +268,8 @@ describe('scanWallet against recorded mainnet data', () => {
     const b = await scanWallet(MAINNET, [new Replay(), down], keys);
     expect(b.warnings.join()).toMatch(/Could not reach the second server/);
     expect(b.disagree).toBe(false); // missing is not the same as disagreeing
+    expect(b.compared).toBe(false); // but the wallet must not send
+    expect(a.compared).toBe(true);
     expect(b.agreed).toBe(9600); // nothing above the starting block counts as confirmed
     expect(a.agreed).toBe(9600);
     expect(b.confirmed + b.immature).toBeLessThan(BigInt(expected.confirmed) + BigInt(expected.immature));

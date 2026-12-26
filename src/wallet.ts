@@ -47,6 +47,30 @@ export interface ScanOptions {
   known?: Partial<Record<Chain, number>>;
   /** Addresses checked so far, both chains together. */
   onAddresses?: (checked: number) => void;
+  /** Transactions checked by earlier scans of this session: they are not fetched and proved again. */
+  seen?: SeenTxs;
+}
+
+/** A transaction whose id was checked, and the block it was proved to be in. */
+interface SeenTx {
+  tx: Transaction;
+  /** Set once its merkle proof was checked. */
+  proof?: { height: number; blockHash: string; anchor: { height: number; hash: string } | null };
+}
+export type SeenTxs = Map<string, SeenTx>;
+
+/**
+ * An earlier merkle proof still counts when its block is in the chain checked
+ * now: either that very block was read again, or a later block that was built
+ * on it (the anchor) is in this chain too. Otherwise it is proved again.
+ */
+function stillProved(view: ChainView, p: SeenTx['proof'], height: number): boolean {
+  if (!p || p.height !== height || height > view.tip) return false;
+  const now = view.headers.get(height);
+  if (now) return now.hash === p.blockHash;
+  const a = p.anchor;
+  if (!a || a.height < height) return false;
+  return (a.height === view.base.height ? view.base.hash : view.headers.get(a.height)?.hash) === a.hash;
 }
 
 export interface Coin {
@@ -83,6 +107,8 @@ export interface WalletState {
   nextReceive: number;
   nextChange: number;
   warnings: string[];
+  /** Every expected server answered and was compared. Without it the wallet does not send. */
+  compared: boolean;
   /** The servers showed different blocks: the wallet must not open or send. */
   disagree: boolean;
 }
@@ -109,7 +135,7 @@ export async function checkServers(
   trusted: Checkpoint[] = [],
   onProgress?: (done: number, total: number) => void,
   expected: number = servers.length,
-): Promise<{ view: ChainView; agreed: number; warnings: string[]; disagree: boolean }> {
+): Promise<{ view: ChainView; agreed: number; warnings: string[]; compared: boolean; disagree: boolean }> {
   if (servers.length === 0) throw new ChainError('no server');
   const first = servers[0]!;
   let view: ChainView | undefined;
@@ -124,6 +150,7 @@ export async function checkServers(
   if (!view) throw new ChainError('no trusted block');
   const warnings: string[] = [];
   let disagree = false;
+  let compared = servers.length >= expected;
   // `trusted` must only hold blocks both servers agreed on before: when the
   // servers do not agree now, nothing newer than the starting block is confirmed.
   let agreed = view.tip;
@@ -140,6 +167,7 @@ export async function checkServers(
     } catch {
       warnings.push('Could not reach the second server, so new payments show as waiting until both servers can be compared.');
       agreed = Math.min(agreed, view.base.height);
+      compared = false;
       continue;
     }
     const h = Math.min(theirTip, view.tip);
@@ -153,7 +181,7 @@ export async function checkServers(
       if (view.tip - theirTip > 3) warnings.push('The second server is behind.');
     }
   }
-  return { view, agreed, warnings, disagree };
+  return { view, agreed, warnings, compared, disagree };
 }
 
 /** Find every used address (gap limit), check every transaction, and add up the coins. */
@@ -168,7 +196,7 @@ export async function scanWallet(
 ): Promise<WalletState> {
   const gap = Math.max(GAP_LIMIT, Math.min(opts.gap ?? GAP_LIMIT, DEEP_GAP));
   let checked = 0;
-  const { view, agreed, warnings, disagree } = await checkServers(net, servers, trusted, onProgress, expected);
+  const { view, agreed, warnings, compared, disagree } = await checkServers(net, servers, trusted, onProgress, expected);
   const server = servers[0]!;
 
   // 1. Address scan.
@@ -209,10 +237,14 @@ export async function scanWallet(
   const txs = new Map<string, { tx: Transaction; height: number }>();
   await Promise.all(
     [...histories].map(async ([txid, height]) => {
-      const raw = hexToBytes(asHex(await server.request('blockchain.transaction.get', [txid])));
-      if (strippedSize(raw) === 64) throw new ServerError('suspicious 64-byte transaction'); // merkle tree trick
-      if (txidOf(raw) !== txid) throw new ServerError('the server sent a different transaction');
-      if (height > 0) {
+      let known = opts.seen?.get(txid);
+      if (!known) {
+        const raw = hexToBytes(asHex(await server.request('blockchain.transaction.get', [txid])));
+        if (strippedSize(raw) === 64) throw new ServerError('suspicious 64-byte transaction'); // merkle tree trick
+        if (txidOf(raw) !== txid) throw new ServerError('the server sent a different transaction');
+        known = { tx: Transaction.fromRaw(raw, { allowUnknownOutputs: true, allowUnknownInputs: true, disableScriptCheck: true }) };
+      }
+      if (height > 0 && !stillProved(view, known.proof, height)) {
         if (height > view.tip) throw new ChainError('transaction in a block above the tip');
         const proof = asMerkle(await server.request('blockchain.transaction.get_merkle', [txid, height]));
         if (proof.blockHeight !== height) throw new ServerError('merkle proof for the wrong block');
@@ -220,9 +252,11 @@ export async function scanWallet(
         if (merkleRootFromProof(txid, proof) !== header.merkleRoot) {
           throw new ChainError('a transaction is not in the block the server named');
         }
+        known.proof = { height, blockHash: header.hash, anchor: null };
       }
-      const tx = Transaction.fromRaw(raw, { allowUnknownOutputs: true, allowUnknownInputs: true, disableScriptCheck: true });
-      txs.set(txid, { tx, height });
+      if (height > 0 && height <= view.next.height) known.proof!.anchor = { height: view.next.height, hash: view.next.hash };
+      opts.seen?.set(txid, known);
+      txs.set(txid, { tx: known.tx, height });
     }),
   );
 
@@ -275,7 +309,7 @@ export async function scanWallet(
 
   return {
     tip: view.tip, agreed, view, confirmed, pending, immature, coins, history,
-    nextReceive: next[0], nextChange: next[1], warnings, disagree,
+    nextReceive: next[0], nextChange: next[1], warnings, compared, disagree,
   };
 }
 
