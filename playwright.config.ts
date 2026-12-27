@@ -2,8 +2,8 @@ import { defineConfig, devices } from '@playwright/test';
 
 // Browser tests. browsers.spec.ts runs the web build (dist-web, with the headers
 // from _headers) in every engine; passkey.spec.ts needs Chromium's virtual
-// authenticator; testnet.spec.ts needs a private test network (see e2e/README.md).
-const others = /passkey\.spec/;
+// authenticator and scan.spec.ts its fake camera; testnet.spec.ts needs a private test network (see e2e/README.md).
+const others = /(passkey|scan)\.spec/;
 export default defineConfig({
   testDir: 'e2e',
   timeout: 15 * 60_000,

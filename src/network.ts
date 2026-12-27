@@ -47,18 +47,21 @@ export const MAINNET: NemberNetwork = {
   minFeePerByte: 1000n,
   servers: ['wss://electrum.nember.org:50004', 'wss://electrum2.nember.org:50004'],
   powLimit: POW_LIMIT,
-  // Block 9600, checked on 2026-12-08 on two independent mainnet nodes; the
-  // frontier was computed from the node's block hashes on 2026-12-09 and its
-  // root (90ba6afc…4c10) matched ElectrumX's blockchain.block.header [9600, 9600].
+  // Block 35000, checked on 2026-12-27: the same hash on four mainnet nodes.
+  // The frontier comes from verifying every header after the previous checkpoint
+  // (block 9600); its root (f4022cf2…14e2) matched blockchain.block.header
+  // [35000, 35000] of both ElectrumX servers.
   checkpoint: {
-    height: 9600,
-    hash: '0000000004e60b22650f814b2b92be59b2561ab0f746a8523559557ebbb41332',
+    height: 35000,
+    hash: '0000000007341ecd78e1ab5f539768ddca30998008a6166e254df0912a382aa9',
     frontier: [
-      { size: 8192, root: 'ead52d00a9a27ea2a02428f3f979d4bf343f30f382a5f6f1829f88d65c3ba21c' },
-      { size: 1024, root: '7af1939b9eaa9875bfb7ef831ae97cbe6148e1fdfe79c334c4bbee147c6e1d96' },
-      { size: 256, root: '4ea33ca2f56e78631b3f0921bcaefae27442fcf30c59ca47174c68103f253eeb' },
-      { size: 128, root: '33e11ddc62ed93f794246e9de448eb10b63536a223eec24b08a30f87db01c248' },
-      { size: 1, root: '0000000004e60b22650f814b2b92be59b2561ab0f746a8523559557ebbb41332' },
+      { size: 32768, root: 'dc708ee8882eefc628359536b163f04552a5a4839f64bf391f3292e456ace673' },
+      { size: 2048, root: '6350a96fa814a07135f5164154aac580e271d362b927ef9d683b4f583602fc8a' },
+      { size: 128, root: '4c38fb5a66146ff3095b9dcd780d57dbebb250f077cbe925d4a6df3e531e004c' },
+      { size: 32, root: '5c3b374436fd7bf31dab5096cfe7d494158a0a6c4cceb2e8af1e16a9a57a6d67' },
+      { size: 16, root: '502579d2d475f8d9f11c88a1468c0cf2822878f61663c12211b202cbf6076570' },
+      { size: 8, root: '8a57820072bb012e3c4de69283b1360d266885523943769ef518da9498307d29' },
+      { size: 1, root: '0000000007341ecd78e1ab5f539768ddca30998008a6166e254df0912a382aa9' },
     ],
   },
 };

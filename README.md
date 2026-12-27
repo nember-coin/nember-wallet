@@ -32,6 +32,10 @@ build it yourself as one HTML file that opens from disk (see below).
 - Address book with a warning before the first payment to a new address
   and a check for look-alike addresses.
 - Sign a message to prove that an address is yours.
+- Key for a shop: an extended public key (`xpub`) that lets a checkout such as
+  Bitcart make a new address for every order. It cannot spend, but it shows
+  all payments of the wallet, so use a separate wallet for a shop, and never
+  give out a private key of it (with the xpub it opens the whole wallet).
 - Encrypted backup file (words and address book).
 
 ## The server is not trusted
@@ -57,8 +61,9 @@ anything that matters:
 - The words are stored only encrypted: scrypt (N = 2^17) and AES-GCM, with a
   password of at least 10 characters. A passkey (fingerprint, face, Windows
   Hello or a security key) can open the wallet too, through WebAuthn PRF.
-- The wallet locks itself after a few minutes without use. Showing the words
-  or making a backup file asks for the password again.
+- The wallet locks itself after a few minutes without use. Showing the words,
+  the key for a shop or making a backup file asks for the password again (not
+  in a wallet opened without saving, which has no password).
 - A strict Content-Security-Policy with Trusted Types, no inline code, no
   third-party scripts, fonts or trackers. Every script and style sheet has a
   Subresource Integrity hash.

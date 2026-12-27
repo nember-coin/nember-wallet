@@ -55,7 +55,7 @@ describe('ElectrumClient', () => {
     await c.connect(MAINNET.genesisHash);
     const first = JSON.parse(sock().sent[0]!);
     expect(first.method).toBe('server.version');
-    expect(first.params).toEqual(['nember-wallet 0.1.0', ['1.6', '1.6']]);
+    expect(first.params).toEqual(['nember-wallet 0.2.0', ['1.6', '1.6']]);
   });
 
   it('refuses a server on another protocol version', async () => {

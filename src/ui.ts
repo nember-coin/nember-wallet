@@ -11,7 +11,7 @@ import { MAINNET, TESTNET, type Checkpoint, type NemberNetwork } from './network
 import { PaymentError, buildPayment, formatAmount, parseAmount, type Signed } from './tx.ts';
 import { KDF, VaultError, asSecret, lock, unlock, MIN_PASSWORD, type Secret, type Vault } from './vault.ts';
 import { PasskeyError, asSealed, createPasskey, keyFor, passkeyPossible, reseal, seal, unseal, type PasskeyMode, type Sealed } from './passkey.ts';
-import { COINBASE_MATURITY, DEEP_GAP, GAP_LIMIT, ScanLimitError, broadcast, feeRate, scanWallet, scriptHash, shuffled, spendable, waitingParent, type WalletState } from './wallet.ts';
+import { COINBASE_MATURITY, DEEP_GAP, GAP_LIMIT, ScanLimitError, broadcast, feeRate, scanWallet, scriptHash, shuffled, spendable, waitingParent, type SeenTxs, type WalletState } from './wallet.ts';
 import { buildSpeedUp } from './cpfp.ts';
 import { parseChecked, pickWords, wordsCheckDue, wordsMatch } from './reminder.ts';
 import { signMessage, verifyMessage } from './message.ts';
@@ -295,6 +295,8 @@ let again = false;
 let againShow = false;
 /** The newest block both servers agreed on in this session: the next check starts there. */
 let agreedBlock: Checkpoint | null = null;
+/** Transactions checked in this session, so a new block does not fetch and prove them all again. */
+let seenTxs: SeenTxs = new Map();
 /** Changes on every lock, so a scan that started before it is thrown away. */
 let session = 0;
 let notifyTimer: ReturnType<typeof setTimeout> | undefined;
@@ -368,9 +370,11 @@ function lockWallet(note = '') {
   session++;
   withOneServer = false;
   agreedBlock = null;
+  seenTxs = new Map();
   draft = { to: '', amt: '', all: false };
   lastUpdate = 0;
   clearTimeout(notifyTimer);
+  notifyTimer = undefined; // or soonRefresh() would wait for it for ever
   secret = null;
   keys = null;
   wallet = null;
@@ -515,8 +519,10 @@ function passkeyRecord(): Sealed | null {
 
 /** The password-locked wallet; when both are needed the passkey is asked for first. */
 async function passwordVault(): Promise<{ vault: unknown; key?: CryptoKey; rec?: Sealed }> {
-  const rec = asSealed(stored());
-  if (!rec) return { vault: stored() };
+  const saved = stored();
+  if (!saved) throw new VaultError('This wallet is no longer saved in this browser.');
+  const rec = asSealed(saved);
+  if (!rec) return { vault: saved };
   const key = await keyFor(rec);
   let vault: unknown;
   try {
@@ -934,7 +940,7 @@ function openGate(w: WalletState): boolean {
     tryAgain());
     return false;
   }
-  if (clients.length < NET.servers.length && !withOneServer) {
+  if (!w.compared && !withOneServer) {
     step('chain', 'bad', 'Only one server answered');
     openingStop('Only one server answered, so its blocks cannot be compared with the other. ' +
       'Try again, or open the wallet to look only: sending stays off until both servers agree.',
@@ -942,7 +948,7 @@ function openGate(w: WalletState): boolean {
     el('button', { class: 'secondary', onclick: () => { withOneServer = true; openingScreen(); void connect(); } }, 'Open without sending'));
     return false;
   }
-  step('chain', 'ok', NET.servers.length > 1 && clients.length > 1 ? `Both agree · Block ${w.agreed}` : `Block ${w.tip}`);
+  step('chain', 'ok', NET.servers.length > 1 && w.compared ? `Both agree · Block ${w.agreed}` : `Block ${w.tip}`);
   document.getElementById('opening')?.classList.replace('stopped', 'done');
   document.getElementById('opening')?.classList.add('done');
   document.getElementById('open-end')?.replaceChildren();
@@ -956,7 +962,7 @@ function sendBlocked(): string {
   if (!wallet || isOffline()) return 'Sending needs a connection. Receiving works.';
   if (wallet.disagree) return 'Sending is off while the servers disagree. Receiving works.';
   const up = clients.filter((c) => !lost.has(c)).length;
-  if (up < NET.servers.length) return 'Sending waits until both servers answer. Receiving works.';
+  if (up < NET.servers.length || !wallet.compared) return 'Sending waits until both servers answer. Receiving works.';
   return '';
 }
 
@@ -1008,13 +1014,30 @@ async function connect() {
   await refresh(true);
 }
 
+let deeper = false;
+/** A busy server also ends the connection, and then only a new one can search. */
+async function searchDeeper() {
+  if (deeper) return;
+  deeper = true;
+  try {
+    if (lost.size > 0) await connect();
+    if (wallet && clients.length > 0 && lost.size === 0) await refresh(true, true);
+  } finally {
+    deeper = false;
+  }
+}
+
 /** Notifications come in bursts (a block, then each address): scan once, at most every few seconds. */
 function soonRefresh() {
   if (notifyTimer) return;
+  // A scan asks about every address, and the servers limit how much one visitor
+  // may ask: a wallet with many addresses (a shop) is updated less often.
+  const addresses = wallet ? wallet.nextReceive + wallet.nextChange : 0;
+  const quiet = Math.min(10 * 60_000, addresses * 500) - (Date.now() - lastUpdate);
   notifyTimer = setTimeout(() => {
     notifyTimer = undefined;
     void refresh(false);
-  }, 3000);
+  }, Math.max(3000, quiet));
 }
 
 function showBanner(text: string, reconnect = false) {
@@ -1048,6 +1071,7 @@ async function refresh(redraw: boolean, deep = false) {
     }, NET.servers.length, {
       gap: deep ? DEEP_GAP : GAP_LIMIT,
       known: depth,
+      seen: seenTxs,
       onAddresses: deep ? (n) => showBanner(`Searching deeper: ${n} addresses checked…`) : undefined,
     });
     if (!keys || mine !== session) return; // locked meanwhile
@@ -1063,7 +1087,7 @@ async function refresh(redraw: boolean, deep = false) {
       const more = before ? (w.nextReceive - before.nextReceive) + (w.nextChange - before.nextChange) : 0;
       redraw = true;
       setTimeout(() => showBanner(more > 0
-        ? `Found ${more} more used address(es). They are now always checked.`
+        ? 'Found payments on addresses further on.'
         : 'Searched 1000 unused addresses further: nothing more was found.'), 0);
     }
     if (clients.length === NET.servers.length && w.warnings.length === 0 && w.agreed >= w.view.next.height) {
@@ -1087,6 +1111,9 @@ async function refresh(redraw: boolean, deep = false) {
     if (keys && mine === session && !redraw && wallet) {
       // A background update failed: keep the screen, say it on the main screen.
       showBanner('Could not update from the servers. The figures may be out of date.', true);
+    } else if (keys && mine === session && deep && wallet && (e instanceof RefusedError || e instanceof NoAnswerError)) {
+      // The deeper search did not finish: the wallet stays open with what it had.
+      showBanner('The search did not finish: the server is busy or did not answer. Wait a few minutes and try again.');
     } else if (keys && mine === session) {
       // Opening, or a redraw that failed: the wallet closes to the opening screen and says why.
       wallet = null;
@@ -1097,6 +1124,9 @@ async function refresh(redraw: boolean, deep = false) {
         : e instanceof NoAnswerError
           ? ['No answer', 'A server did not answer in time, so the wallet stopped. ' +
             'Your coins are safe. Try again in a moment.']
+          : e instanceof RefusedError
+            ? ['Server busy', 'A server refused the request. It may be busy, or it got too many requests from your connection. ' +
+              'Your coins are safe. Wait a few minutes and try again.']
           : ['Does not check out', 'The server sent data that does not check out, so the wallet stopped. ' +
             'Your coins are safe. Try again later, or use Nember Core.'];
       step('chain', 'bad', label);
@@ -1283,7 +1313,8 @@ function settingsScreen() {
       setRow('Show recovery words', 'Make sure nobody can see your screen', () => confirmOwner('Show recovery words', showWords)),
       setRow('Check my paper', saved ? checkedLine() : 'Type 3 of your words', () => checkWordsScreen(settingsScreen)),
       setRow('Download a backup file', '', () => confirmOwner('Download a backup file', backupScreen)),
-      setRow('Sign a message', 'Prove that an address is yours', signScreen)),
+      setRow('Sign a message', 'Prove that an address is yours', signScreen),
+      setRow('Key for a shop', 'Lets a checkout make addresses for this wallet', () => confirmOwner('Key for a shop', shopKeyScreen, 'Type the wallet’s password first. The key shows all payments of this wallet.'))),
     ...setGroup('s-net', 'Network',
       el('li', { class: 'srow info' }, el('span', {}, NET.servers.length > 1 ? 'Servers' : 'Server', hosts),
         el('span', { class: state.agree ? 'right' : 'right bad' }, state.state)),
@@ -1323,14 +1354,35 @@ function lockChoice() {
     el('p', { class: 'note' }, 'Minutes without use.'));
 }
 
+/** The account xpub, for a checkout such as Bitcart. It can watch the wallet but never spend. */
+function shopKeyScreen() {
+  if (!keys) return;
+  const xpub = keys.accountXpub();
+  show(
+    screenHead('Key for a shop', settingsScreen, 'Back to settings'),
+    el('p', { class: 'lead' }, 'A checkout such as Bitcart uses this key to make a new address for every order. The coins arrive in this wallet.'),
+    el('div', { id: 'banner', class: 'banner', role: 'status' }),
+    el('code', { class: 'address', 'aria-label': 'Key for a shop' }, xpub),
+    el('button', { class: 'wide', onclick: () => copyText(xpub, 'Key copied.') }, 'Copy the key'),
+    el('p', { class: 'note' }, 'Use a separate wallet for the shop. The key cannot spend, but whoever has it can see all payments of this wallet.'),
+    el('p', { class: 'note' }, 'Do not use Receive in the shop’s wallet: it can show an address that the shop gave to a customer.'),
+    el('p', { class: 'note' }, 'Never give anyone a private key from this wallet, for example one exported from Nember Core. Together with the key above it opens the whole wallet.'),
+    el('p', { class: 'note' }, 'Shop payments show up here after they are in a block, within about 10 minutes. ' +
+      'If 20 or more orders in a row stay unpaid, use Search deeper in Settings to find later payments.'),
+  );
+  const h = document.querySelector<HTMLElement>('.screen-head h2');
+  if (h) { h.tabIndex = -1; h.focus(); }
+}
+
 /** The deeper search asks about many more addresses, so it says so first. */
 function deeperScreen() {
   show(
     screenHead('Search deeper', settingsScreen, 'Back to settings'),
+    el('div', { id: 'banner', class: 'banner', role: 'status' }),
     el('p', { class: 'lead' }, 'The wallet stops looking after 20 unused addresses in a row, like most wallets. ' +
       'Nember Core keeps 1000 addresses ready, so a Core wallet can have payments further on.'),
-    el('p', { class: 'note' }, 'The deeper search checks 1000 more addresses: it can take up to a minute and asks the servers about all of them.'),
-    el('button', { class: 'wide', onclick: () => refresh(true, true) }, 'Search deeper'),
+    el('p', { class: 'note' }, 'The deeper search checks about 2000 more addresses (1000 for receiving, 1000 for change): it can take a minute or more and asks the servers about all of them.'),
+    el('button', { class: 'wide', onclick: searchDeeper }, 'Search deeper'),
   );
 }
 
@@ -1962,8 +2014,8 @@ function deeperBox() {
     el('summary', {}, 'Missing a payment?'),
     el('p', { class: 'note' }, 'The wallet stops looking after 20 unused addresses in a row, like most wallets. ' +
       'Nember Core keeps 1000 addresses ready, so a Core wallet can have payments further on. ' +
-      'The deeper search checks 1000 more addresses: it can take up to a minute and asks the server about all of them.'),
-    el('div', { class: 'row' }, el('button', { class: 'secondary', onclick: () => refresh(true, true) }, 'Search deeper')),
+      'The deeper search checks about 2000 more addresses (1000 for receiving, 1000 for change): it can take a minute or more and asks the server about all of them.'),
+    el('div', { class: 'row' }, el('button', { class: 'secondary', onclick: searchDeeper }, 'Search deeper')),
   );
 }
 
@@ -2093,12 +2145,18 @@ function historyTab() {
  * asks for its password (or its passkey, when that opens it) again first: someone
  * at an unlocked screen cannot take them in a few clicks.
  */
-function confirmOwner(title: string, then: () => void) {
+function confirmOwner(title: string, then: () => void,
+  why = 'Type the wallet’s password first. Whoever sees your words or gets a backup file can take the coins.') {
   if (!secret) return;
   const s = secret;
   if (!isSaved) return then(); // not saved here: the words were just typed in
   const same = (o: Secret) => o.words === s.words && o.passphrase === s.passphrase && o.network === s.network;
-  const pass = (o: Secret) => (same(o) ? then() : setError('The wallet saved in this browser is not the one that is open.'));
+  // The check takes a moment: nothing opens if this screen was left or the wallet locked meanwhile.
+  const pass = (o: Secret) => {
+    if (secret !== s || !go.isConnected) return;
+    if (same(o)) then();
+    else setError('The wallet saved in this browser is not the one that is open.');
+  };
   const fail = (e: unknown) => passwordError(e, 'pw0', 'Could not check it. Try again.');
   const rec = passkeyRecord();
   const go = el('button', { class: 'wide' }, 'Continue');
@@ -2134,7 +2192,7 @@ function confirmOwner(title: string, then: () => void) {
   }, 'Use the passkey instead');
   show(
     screenHead(title, settingsScreen, 'Back to settings'),
-    el('p', { class: 'lead' }, 'Type the wallet’s password first. Whoever sees your words or gets a backup file can take the coins.'),
+    el('p', { class: 'lead' }, why),
     ...passwordBox('pw0', 'Password', undefined, 'current-password'),
     el('p', { id: 'err', class: 'error', role: 'alert' }),
     go,

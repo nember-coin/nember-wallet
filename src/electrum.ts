@@ -3,7 +3,7 @@
 // server sends is ever shown as HTML.
 // Copyright (c) 2026 Nember developers. MIT license.
 
-export const CLIENT_NAME = 'nember-wallet 0.1.0';
+export const CLIENT_NAME = 'nember-wallet 0.2.0';
 export const PROTOCOL = '1.6';
 const MAX_MESSAGE = 4_000_000; // bytes; a reply of 2016 headers is about 0.5 MB
 
